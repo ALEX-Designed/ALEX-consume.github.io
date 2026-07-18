@@ -80,7 +80,7 @@
             <button onclick="showTab('tabEstacionamiento')" id="btnEstacionamiento" class="px-6 py-3 tab-active whitespace-nowrap">🅿️ Estacionamiento</button>
             <button onclick="showTab('tabConsumos')" id="btnConsumos" class="px-6 py-3 text-gray-500 hover:text-blue-600 whitespace-nowrap">💰 Consumos</button>
             <button onclick="showTab('tabInventario')" id="btnInventario" class="px-6 py-3 text-gray-500 hover:text-blue-600 whitespace-nowrap">📦 Inventario</button>
-            <button onclick="showTab('tabReportes')" id="btnReportes" class="px-6 py-3 text-gray-500 hover:text-blue-600 whitespace-nowrap"> Reportes</button>
+            <button onclick="showTab('tabReportes')" id="btnReportes" class="px-6 py-3 text-gray-500 hover:text-blue-600 whitespace-nowrap">📊 Reportes</button>
         </nav>
     </div>
 
@@ -142,7 +142,7 @@
     <!-- MODALES -->
     <div id="registroModal" class="modal">
         <div class="modal-content">
-            <h2 class="text-xl font-bold mb-4">➕ Registrar Vehículo</h2>
+            <h2 class="text-xl font-bold mb-4"> Registrar Vehículo</h2>
             <input type="text" id="inputPlaca" placeholder="Placa (Ej. ABC-1234)" class="w-full p-2 border rounded mb-3 uppercase">
             <select id="inputTipo" class="w-full p-2 border rounded mb-4">
                 <option value="Auto">Auto</option>
@@ -232,7 +232,7 @@
     </div>
 
     <script>
-        // 🔥 CONFIGURACIÓN DE FIREBASE
+        // 🔥 CONFIGURACIÓN DE FIREBASE - REEMPLAZA CON TUS CREDENCIALES REALES
         const firebaseConfig = {
             apiKey: "AIzaSyD_LlHSb2dRqXcS6e9MvYux_eV2BZc4",
             authDomain: "garage-rumunahui.firebaseapp.com",
@@ -265,8 +265,8 @@
             document.getElementById('syncStatus').className = 'sync-indicator sync-online';
             inicializarSincronizacion();
         }).catch((error) => {
-            console.error('❌ Error:', error);
-            alert('Error al conectar. Verifica tu internet.');
+            console.error('❌ Error de Firebase:', error);
+            alert('Error al conectar con Firebase. Verifica:\n1. Tu conexión a internet\n2. Que la API Key sea correcta\n3. Que las reglas de la base de datos permitan lectura/escritura');
         });
 
         // Sincronización en tiempo real
@@ -340,12 +340,12 @@
         function closeModal(id) { document.getElementById(id).style.display = 'none'; }
 
         function registrarVehiculo() {
-            if (!firebaseReady) { alert('⏳ Conectando...'); return; }
+            if (!firebaseReady) { alert('⏳ Conectando a Firebase...'); return; }
             const placa = document.getElementById('inputPlaca').value.trim().toUpperCase();
             const tipo = document.getElementById('inputTipo').value;
             if (!placa) { alert('Ingrese la placa'); return; }
             if (vehiculos.some(v => v.placa === placa)) {
-                alert('️ Vehículo ya registrado');
+                alert('⚠️ Vehículo ya registrado');
                 return;
             }
 
@@ -380,7 +380,7 @@
                         <h3 class="font-bold">${v.placa} <span class="text-sm text-gray-500">(${v.tipo})</span></h3>
                         <p class="text-xs text-gray-500">${new Date(v.entrada).toLocaleString()}</p>
                         <p class="text-xs ${horas === 0 ? 'text-green-600' : 'text-orange-600'} font-bold">
-                            ️ ${h}h ${m}m | Horas: ${horas} ${horas === 0 ? '(Gracia)' : ''}
+                            ⏱️ ${h}h ${m}m | Horas: ${horas} ${horas === 0 ? '(Gracia)' : ''}
                         </p>
                         ${totalConsumos > 0 ? `<p class="text-xs text-orange-600">💰 $${totalConsumos.toFixed(2)}</p>` : ''}
                     </div>
