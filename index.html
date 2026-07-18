@@ -1,0 +1,663 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Control de Garage - La Rumuñahui</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.sheetjs.com/xlsx-0.20.1/package/dist/xlsx.full.min.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <!-- 🔥 FIREBASE SDK -->
+    <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
+    
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f3f4f6; }
+        .tab-active { border-bottom: 3px solid #2563eb; color: #2563eb; font-weight: bold; }
+        .modal { display: none; position: fixed; z-index: 50; left: 0; top: 0; width: 100%; height: 100%; overflow: auto; background-color: rgba(0,0,0,0.5); }
+        .modal-content { background-color: #fefefe; margin: 5% auto; padding: 20px; border: 1px solid #888; width: 90%; max-width: 500px; border-radius: 10px; }
+        @media print {
+            body * { visibility: hidden; }
+            #printArea, #printArea * { visibility: visible; }
+            #printArea { position: absolute; left: 0; top: 0; width: 100%; }
+        }
+        .ticket-print { font-family: 'Courier New', monospace; }
+        .sync-indicator { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-left: 8px; }
+        .sync-online { background-color: #10b981; animation: pulse 2s infinite; }
+        .sync-offline { background-color: #ef4444; }
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+    </style>
+</head>
+<body class="text-gray-800">
+
+    <!-- Header -->
+    <header class="bg-blue-600 text-white p-4 shadow-lg">
+        <div class="container mx-auto flex justify-between items-center">
+            <h1 class="text-2xl font-bold"><i class="fas fa-warehouse mr-2"></i>GARAGE DE LA RUMUÑAHUI</h1>
+            <div class="flex items-center gap-2">
+                <span class="text-xs">Estado:</span>
+                <span id="syncStatus" class="sync-indicator sync-offline"></span>
+                <button onclick="openModal('configModal')" class="bg-blue-800 hover:bg-blue-900 px-3 py-2 rounded text-sm ml-4">
+                    <i class="fas fa-cog mr-1"></i> Config
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Promo Banner -->
+    <div class="bg-yellow-400 text-center p-2 font-bold text-gray-800 shadow">
+        🎉 ¡PROMOCIÓN ESPECIAL! 🎉 Reúne 10 tickets y reclama tu HELADO GRATIS 🍦
+    </div>
+
+    <!-- Stats Dashboard -->
+    <div class="container mx-auto p-4 grid grid-cols-2 md:grid-cols-4 gap-4">
+        <div class="bg-white p-4 rounded-lg shadow text-center">
+            <p class="text-gray-500 text-sm">Vehículos Activos</p>
+            <p id="statVehicles" class="text-3xl font-bold text-blue-600">0</p>
+        </div>
+        <div class="bg-white p-4 rounded-lg shadow text-center">
+            <p class="text-gray-500 text-sm">Ingresos Hoy</p>
+            <p id="statIncome" class="text-3xl font-bold text-green-600">$0.00</p>
+        </div>
+        <div class="bg-white p-4 rounded-lg shadow text-center">
+            <p class="text-gray-500 text-sm">Consumos</p>
+            <p id="statConsumos" class="text-3xl font-bold text-orange-500">$0.00</p>
+        </div>
+        <div class="bg-white p-4 rounded-lg shadow text-center">
+            <p class="text-gray-500 text-sm">Total General</p>
+            <p id="statTotal" class="text-3xl font-bold text-purple-600">$0.00</p>
+        </div>
+    </div>
+
+    <!-- Tabs Navigation -->
+    <div class="container mx-auto bg-white shadow rounded-t-lg mt-4">
+        <nav class="flex border-b overflow-x-auto">
+            <button onclick="showTab('tabEstacionamiento')" id="btnEstacionamiento" class="px-6 py-3 tab-active whitespace-nowrap">🅿️ Estacionamiento</button>
+            <button onclick="showTab('tabConsumos')" id="btnConsumos" class="px-6 py-3 text-gray-500 hover:text-blue-600 whitespace-nowrap">💰 Consumos</button>
+            <button onclick="showTab('tabInventario')" id="btnInventario" class="px-6 py-3 text-gray-500 hover:text-blue-600 whitespace-nowrap">📦 Inventario</button>
+            <button onclick="showTab('tabReportes')" id="btnReportes" class="px-6 py-3 text-gray-500 hover:text-blue-600 whitespace-nowrap"> Reportes</button>
+        </nav>
+    </div>
+
+    <!-- Main Content -->
+    <main class="container mx-auto bg-white shadow rounded-b-lg p-4 min-h-[400px]">
+        
+        <div id="tabEstacionamiento">
+            <div class="flex justify-between items-center mb-4">
+                <h2 class="text-xl font-bold">Vehículos Estacionados</h2>
+                <button onclick="openModal('registroModal')" class="bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700">
+                    ➕ Registrar Vehículo
+                </button>
+            </div>
+            <div id="listaVehiculos" class="space-y-3">
+                <p class="text-center text-gray-400 py-10"><i class="fas fa-spinner fa-spin mr-2"></i>Cargando vehículos...</p>
+            </div>
+        </div>
+
+        <div id="tabConsumos" class="hidden">
+            <h2 class="text-xl font-bold mb-4">Registrar Consumo</h2>
+            <div class="grid md:grid-cols-2 gap-4">
+                <div>
+                    <label class="block mb-2 font-semibold">Seleccionar Vehículo:</label>
+                    <select id="selectVehiculoConsumo" class="w-full p-2 border rounded mb-4"></select>
+                    <label class="block mb-2 font-semibold">Seleccionar productos:</label>
+                    <div id="listaProductosConsumo" class="border rounded p-3 mb-4 max-h-60 overflow-y-auto space-y-2"></div>
+                    <button onclick="agregarConsumo()" class="bg-orange-500 text-white px-4 py-2 rounded w-full hover:bg-orange-600">💰 Registrar Consumo</button>
+                </div>
+                <div class="bg-gray-50 p-4 rounded">
+                    <h3 class="font-bold mb-2">Consumos del Día</h3>
+                    <ul id="listaConsumosDia" class="space-y-2 text-sm"></ul>
+                </div>
+            </div>
+        </div>
+
+        <div id="tabInventario" class="hidden">
+            <div class="flex justify-between items-center mb-4">
+                <h2 class="text-xl font-bold">Gestionar Inventario</h2>
+                <button onclick="openModal('productoModal')" class="bg-green-600 text-white px-4 py-2 rounded hover:bg-green-700">➕ Agregar</button>
+            </div>
+            <h3 class="font-bold mb-2">Productos Registrados</h3>
+            <div id="listaProductos" class="space-y-2"></div>
+        </div>
+
+        <div id="tabReportes" class="hidden">
+            <h2 class="text-xl font-bold mb-4">Resumen del Día</h2>
+            <div id="reporteContenido" class="bg-gray-50 p-4 rounded mb-4"></div>
+            <div class="flex flex-wrap gap-3">
+                <button onclick="descargarReporteExcel()" class="bg-green-600 text-white px-4 py-2 rounded hover:bg-green-700 flex items-center gap-2">
+                    <i class="fas fa-file-excel"></i> Descargar Excel
+                </button>
+                <button onclick="reiniciarEstadisticas()" class="bg-red-500 text-white px-4 py-2 rounded hover:bg-red-600">
+                    <i class="fas fa-redo mr-1"></i> Reiniciar Estadísticas
+                </button>
+            </div>
+        </div>
+    </main>
+
+    <!-- MODALES -->
+    <div id="registroModal" class="modal">
+        <div class="modal-content">
+            <h2 class="text-xl font-bold mb-4">➕ Registrar Vehículo</h2>
+            <input type="text" id="inputPlaca" placeholder="Placa (Ej. ABC-1234)" class="w-full p-2 border rounded mb-3 uppercase">
+            <select id="inputTipo" class="w-full p-2 border rounded mb-4">
+                <option value="Auto">Auto</option>
+                <option value="Moto">Moto</option>
+                <option value="Camioneta">Camioneta</option>
+            </select>
+            <div class="flex justify-end gap-2">
+                <button onclick="closeModal('registroModal')" class="px-4 py-2 bg-gray-300 rounded">Cancelar</button>
+                <button onclick="registrarVehiculo()" class="px-4 py-2 bg-blue-600 text-white rounded">Guardar</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="ticketModal" class="modal">
+        <div class="modal-content ticket-print" id="printArea">
+            <div class="text-center border-b pb-2 mb-4">
+                <h2 class="font-bold text-lg">GARAGE LA RUMUÑAHUI</h2>
+                <p class="text-xs">RUC: 1234567890001</p>
+                <p id="ticketTipo" class="text-sm font-bold text-blue-600">TICKET DE INGRESO</p>
+            </div>
+            <div id="ticketBody" class="text-sm space-y-1 mb-4"></div>
+            <div class="text-center text-xs border-t pt-2">
+                <p>¡Gracias por su preferencia!</p>
+                <p class="font-bold">Reúne 10 tickets y reclama tu HELADO GRATIS</p>
+            </div>
+        </div>
+        <div class="flex justify-around mt-4">
+            <button onclick="window.print()" class="text-blue-600 hover:text-blue-800"><i class="fas fa-print mr-1"></i> Imprimir</button>
+            <button onclick="descargarTicket()" class="text-purple-600 hover:text-purple-800"><i class="fas fa-download mr-1"></i> Descargar</button>
+            <button onclick="enviarWhatsApp()" class="text-green-600 hover:text-green-800"><i class="fab fa-whatsapp mr-1"></i> WhatsApp</button>
+            <button onclick="closeModal('ticketModal')" class="text-red-600 hover:text-red-800">Cerrar</button>
+        </div>
+    </div>
+
+    <div id="salidaModal" class="modal">
+        <div class="modal-content ticket-print" id="printAreaSalida">
+            <div class="text-center border-b pb-2 mb-4">
+                <h2 class="font-bold text-lg">GARAGE LA RUMUÑAHUI</h2>
+                <p class="text-xs">RUC: 1234567890001</p>
+                <p class="text-sm font-bold text-red-600">TICKET DE SALIDA</p>
+            </div>
+            <div id="salidaBody" class="text-sm space-y-1 mb-4"></div>
+            <div class="text-center text-xs border-t pt-2">
+                <p>¡Gracias por su preferencia!</p>
+            </div>
+        </div>
+        <div class="flex justify-around mt-4 flex-wrap gap-2">
+            <button onclick="imprimirSalida()" class="text-blue-600 hover:text-blue-800"><i class="fas fa-print mr-1"></i> Imprimir</button>
+            <button onclick="descargarSalida()" class="text-purple-600 hover:text-purple-800"><i class="fas fa-download mr-1"></i> Descargar</button>
+            <button onclick="enviarWhatsAppSalida()" class="text-green-600 hover:text-green-800"><i class="fab fa-whatsapp mr-1"></i> WhatsApp</button>
+            <button onclick="confirmarPago()" class="text-green-700 hover:text-green-900 font-bold"><i class="fas fa-check mr-1"></i> Confirmar Pago</button>
+            <button onclick="closeModal('salidaModal')" class="text-red-600 hover:text-red-800">Cancelar</button>
+        </div>
+    </div>
+
+    <div id="productoModal" class="modal">
+        <div class="modal-content">
+            <h2 id="productoModalTitulo" class="text-xl font-bold mb-4">Editar Producto</h2>
+            <input type="text" id="inputNombreProducto" placeholder="Nombre del producto" class="w-full p-2 border rounded mb-3">
+            <input type="number" id="inputPrecioProducto" placeholder="Precio" step="0.01" class="w-full p-2 border rounded mb-3">
+            <input type="number" id="inputStockProducto" placeholder="Stock" class="w-full p-2 border rounded mb-4">
+            <input type="hidden" id="inputEditarProductoId">
+            <div class="flex justify-end gap-2">
+                <button onclick="closeModal('productoModal')" class="px-4 py-2 bg-gray-300 rounded">Cancelar</button>
+                <button onclick="guardarProducto()" class="px-4 py-2 bg-green-600 text-white rounded">💾 Guardar</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="configModal" class="modal">
+        <div class="modal-content">
+            <h2 class="text-xl font-bold mb-4"><i class="fas fa-print mr-2"></i>Configurar Impresora</h2>
+            <div class="bg-gray-50 p-4 rounded mb-4">
+                <p class="text-sm text-gray-600 mb-2">Estado actual: <span id="printerStatus" class="font-bold text-red-500">Desconectada</span></p>
+                <p class="text-sm text-gray-600">MAC Vinculada: <span id="printerMac" class="font-mono">N/A</span></p>
+            </div>
+            <button onclick="buscarImpresora()" class="w-full bg-gray-200 hover:bg-gray-300 p-2 rounded mb-3 flex items-center justify-center">
+                <i class="fas fa-search mr-2"></i> Buscar Impresoras Disponibles
+            </button>
+            <div id="searchResults" class="hidden bg-white border rounded p-2 mb-3 max-h-40 overflow-y-auto"></div>
+            <input type="text" id="inputMac" placeholder="Ingrese MAC (Ej. 86-67-7A51-30-81)" class="w-full p-2 border rounded mb-4">
+            <div class="flex justify-end gap-2">
+                <button onclick="closeModal('configModal')" class="px-4 py-2 bg-gray-300 rounded">Cancelar</button>
+                <button onclick="guardarImpresora()" class="px-4 py-2 bg-blue-600 text-white rounded">Guardar y Vincular</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // 🔥 CONFIGURACIÓN DE FIREBASE
+        const firebaseConfig = {
+            apiKey: "AIzaSyD_LlHSb2dRqXcS6e9MvYux_eV2BZc4",
+            authDomain: "garage-rumunahui.firebaseapp.com",
+            databaseURL: "https://garage-rumunahui-default-rtdb.firebaseio.com",
+            projectId: "garage-rumunahui",
+            storageBucket: "garage-rumunahui.firebasestorage.app",
+            messagingSenderId: "41251086396",
+            appId: "1:41251086396:web:658ef9d58a4d0fca9eeb9"
+        };
+
+        // Inicializar Firebase
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.database();
+        const auth = firebase.auth();
+
+        // Estado de la aplicación
+        let vehiculos = [];
+        let productos = [];
+        let ingresosHoy = 0;
+        let historialSalidas = [];
+        let tarifaHora = 1.50;
+        let vehiculoSalidaActual = null;
+        let impresoraConfig = { mac: '', status: 'Desconectada' };
+        let firebaseReady = false;
+
+        // Autenticación anónima + sincronización
+        auth.signInAnonymously().then(() => {
+            console.log('✅ Conectado a Firebase');
+            firebaseReady = true;
+            document.getElementById('syncStatus').className = 'sync-indicator sync-online';
+            inicializarSincronizacion();
+        }).catch((error) => {
+            console.error('❌ Error:', error);
+            alert('Error al conectar. Verifica tu internet.');
+        });
+
+        // Sincronización en tiempo real
+        function inicializarSincronizacion() {
+            db.ref('vehiculos').on('value', (snapshot) => {
+                const data = snapshot.val();
+                vehiculos = data ? Object.keys(data).map(key => ({ id: key, ...data[key] })) : [];
+                renderVehiculos();
+                renderStats();
+            });
+
+            db.ref('productos').on('value', (snapshot) => {
+                const data = snapshot.val();
+                if (data) {
+                    productos = Object.keys(data).map(key => ({ id: key, ...data[key] }));
+                } else {
+                    productos = [
+                        { id: '1', nombre: 'Coca Cola 500ml', precio: 1.00, stock: 50 },
+                        { id: '2', nombre: 'Agua 600ml', precio: 0.75, stock: 40 },
+                        { id: '3', nombre: 'Snacks', precio: 0.50, stock: 30 }
+                    ];
+                    productos.forEach(p => db.ref('productos/' + p.id).set(p));
+                }
+                renderProductos();
+            });
+
+            db.ref('historialSalidas').on('value', (snapshot) => {
+                historialSalidas = snapshot.val() ? Object.values(snapshot.val()) : [];
+                renderReporte();
+            });
+
+            db.ref('ingresosHoy').on('value', (snapshot) => {
+                ingresosHoy = snapshot.val() || 0;
+                renderStats();
+            });
+
+            db.ref('impresoraConfig').on('value', (snapshot) => {
+                const data = snapshot.val();
+                if (data) impresoraConfig = data;
+                actualizarConfigImpresoraUI();
+            });
+
+            db.ref('.info/connected').on('value', (snapshot) => {
+                document.getElementById('syncStatus').className = snapshot.val() ? 'sync-indicator sync-online' : 'sync-indicator sync-offline';
+            });
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            setInterval(renderVehiculos, 60000);
+        });
+
+        function calcularHorasParqueo(entrada, salida) {
+            const diffMins = Math.floor((new Date(salida) - new Date(entrada)) / 60000);
+            if (diffMins <= 5) return 0;
+            return Math.ceil((diffMins - 5) / 65);
+        }
+
+        function showTab(tabId) {
+            document.querySelectorAll('main > div').forEach(div => div.classList.add('hidden'));
+            document.getElementById(tabId).classList.remove('hidden');
+            document.querySelectorAll('nav button').forEach(btn => btn.classList.remove('tab-active'));
+            document.getElementById('btn' + tabId.replace('tab', '')).classList.add('tab-active');
+            if (tabId === 'tabConsumos') {
+                cargarSelectVehiculos();
+                renderProductosConsumo();
+            }
+            if (tabId === 'tabReportes') renderReporte();
+        }
+
+        function openModal(id) { document.getElementById(id).style.display = 'block'; }
+        function closeModal(id) { document.getElementById(id).style.display = 'none'; }
+
+        function registrarVehiculo() {
+            if (!firebaseReady) { alert('⏳ Conectando...'); return; }
+            const placa = document.getElementById('inputPlaca').value.trim().toUpperCase();
+            const tipo = document.getElementById('inputTipo').value;
+            if (!placa) { alert('Ingrese la placa'); return; }
+            if (vehiculos.some(v => v.placa === placa)) {
+                alert('️ Vehículo ya registrado');
+                return;
+            }
+
+            const nuevoVehiculo = {
+                placa, tipo,
+                entrada: new Date().toISOString(),
+                consumos: []
+            };
+
+            const newRef = db.ref('vehiculos').push();
+            newRef.set(nuevoVehiculo);
+            closeModal('registroModal');
+            document.getElementById('inputPlaca').value = '';
+            mostrarTicketIngreso(nuevoVehiculo);
+        }
+
+        function renderVehiculos() {
+            const lista = document.getElementById('listaVehiculos');
+            if (vehiculos.length === 0) {
+                lista.innerHTML = '<p class="text-center text-gray-400 py-10">No hay vehículos</p>';
+                return;
+            }
+            lista.innerHTML = vehiculos.map(v => {
+                const horas = calcularHorasParqueo(v.entrada, new Date());
+                const diff = Math.floor((new Date() - new Date(v.entrada)) / 60000);
+                const h = Math.floor(diff / 60);
+                const m = diff % 60;
+                const totalConsumos = (v.consumos || []).reduce((s, c) => s + c.precio * c.cantidad, 0);
+                return `
+                <div class="bg-gray-50 p-4 rounded-lg border-l-4 border-blue-500 flex justify-between items-center">
+                    <div>
+                        <h3 class="font-bold">${v.placa} <span class="text-sm text-gray-500">(${v.tipo})</span></h3>
+                        <p class="text-xs text-gray-500">${new Date(v.entrada).toLocaleString()}</p>
+                        <p class="text-xs ${horas === 0 ? 'text-green-600' : 'text-orange-600'} font-bold">
+                            ️ ${h}h ${m}m | Horas: ${horas} ${horas === 0 ? '(Gracia)' : ''}
+                        </p>
+                        ${totalConsumos > 0 ? `<p class="text-xs text-orange-600">💰 $${totalConsumos.toFixed(2)}</p>` : ''}
+                    </div>
+                    <button onclick="procesarSalida('${v.id}')" class="bg-red-500 text-white px-3 py-1 rounded text-sm">
+                        <i class="fas fa-door-open mr-1"></i>Salida
+                    </button>
+                </div>`;
+            }).join('');
+        }
+
+        function procesarSalida(id) {
+            const v = vehiculos.find(x => x.id === id);
+            if (!v) return;
+            vehiculoSalidaActual = v;
+
+            const horas = calcularHorasParqueo(v.entrada, new Date());
+            const costoParqueo = horas * tarifaHora;
+            const costoConsumos = (v.consumos || []).reduce((s, c) => s + c.precio * c.cantidad, 0);
+            const total = costoParqueo + costoConsumos;
+
+            let html = `
+                <p><strong>Placa:</strong> ${v.placa}</p>
+                <p><strong>Tipo:</strong> ${v.tipo}</p>
+                <p><strong>Ingreso:</strong> ${new Date(v.entrada).toLocaleString()}</p>
+                <p><strong>Salida:</strong> ${new Date().toLocaleString()}</p>
+                <hr class="my-2">
+                <p><strong>Horas:</strong> ${horas}</p>
+                <p><strong>Parqueo:</strong> $${costoParqueo.toFixed(2)}</p>
+            `;
+            if ((v.consumos || []).length > 0) {
+                html += `<hr class="my-2"><p class="font-bold">Consumos:</p>`;
+                v.consumos.forEach(c => {
+                    html += `<p>${c.cantidad}x ${c.nombre} - $${(c.precio * c.cantidad).toFixed(2)}</p>`;
+                });
+                html += `<p class="font-bold">Total Consumos: $${costoConsumos.toFixed(2)}</p>`;
+            }
+            html += `<hr class="my-2"><p class="text-xl font-bold text-right">TOTAL: $${total.toFixed(2)}</p>`;
+
+            document.getElementById('salidaBody').innerHTML = html;
+            openModal('salidaModal');
+        }
+
+        function confirmarPago() {
+            if (!vehiculoSalidaActual) return;
+            const v = vehiculoSalidaActual;
+            const horas = calcularHorasParqueo(v.entrada, new Date());
+            const costoParqueo = horas * tarifaHora;
+            const costoConsumos = (v.consumos || []).reduce((s, c) => s + c.precio * c.cantidad, 0);
+            const total = costoParqueo + costoConsumos;
+
+            db.ref('historialSalidas').push({
+                ...v, salida: new Date().toISOString(), horasCobradas: horas,
+                costoParqueo, costoConsumos, total, fecha: new Date().toLocaleDateString()
+            });
+
+            db.ref('ingresosHoy').transaction(current => (current || 0) + total);
+            db.ref('vehiculos/' + v.id).remove();
+
+            closeModal('salidaModal');
+            vehiculoSalidaActual = null;
+            alert('✅ Pago confirmado');
+        }
+
+        function mostrarTicketIngreso(v) {
+            document.getElementById('ticketTipo').innerText = 'TICKET DE INGRESO';
+            document.getElementById('ticketBody').innerHTML = `
+                <p><strong>Placa:</strong> ${v.placa}</p>
+                <p><strong>Tipo:</strong> ${v.tipo}</p>
+                <p><strong>Fecha:</strong> ${new Date(v.entrada).toLocaleString()}</p>
+                <p class="mt-2 text-xs text-center text-gray-500">⏱️ 5 min gracia inicial + 5 min después de cada hora</p>
+            `;
+            openModal('ticketModal');
+        }
+
+        function imprimirSalida() {
+            const w = window.open('', '', 'width=400,height=600');
+            w.document.write(`<html><head><title>Ticket</title><style>body{font-family:'Courier New',monospace;font-size:12px;}</style></head><body>${document.getElementById('printAreaSalida').innerHTML}</body></html>`);
+            w.document.close();
+            w.print();
+        }
+
+        function descargarTicket() {
+            const blob = new Blob([document.getElementById('printArea').innerText], { type: 'text/plain' });
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = 'ticket_ingreso.txt';
+            a.click();
+        }
+
+        function descargarSalida() {
+            const blob = new Blob([document.getElementById('printAreaSalida').innerText], { type: 'text/plain' });
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = 'ticket_salida.txt';
+            a.click();
+        }
+
+        function enviarWhatsApp() {
+            window.open(`https://wa.me/?text=${encodeURIComponent(document.getElementById('ticketBody').innerText)}`, '_blank');
+        }
+
+        function enviarWhatsAppSalida() {
+            window.open(`https://wa.me/?text=${encodeURIComponent(document.getElementById('salidaBody').innerText)}`, '_blank');
+        }
+
+        function cargarSelectVehiculos() {
+            const s = document.getElementById('selectVehiculoConsumo');
+            s.innerHTML = vehiculos.length === 0 ? '<option value="">Sin vehículos</option>' :
+                vehiculos.map(v => `<option value="${v.id}">${v.placa} - ${v.tipo}</option>`).join('');
+        }
+
+        function renderProductosConsumo() {
+            document.getElementById('listaProductosConsumo').innerHTML = productos.map(p => `
+                <label class="flex justify-between p-2 hover:bg-gray-100 rounded">
+                    <span><input type="checkbox" value="${p.id}" class="chkProducto mr-2">${p.nombre} - $${Number(p.precio).toFixed(2)}</span>
+                    <input type="number" value="1" min="1" class="cantidadProducto w-16 border rounded text-center" data-id="${p.id}">
+                </label>
+            `).join('');
+        }
+
+        function agregarConsumo() {
+            const id = document.getElementById('selectVehiculoConsumo').value;
+            if (!id) { alert('Seleccione vehículo'); return; }
+            const checks = document.querySelectorAll('.chkProducto:checked');
+            if (checks.length === 0) { alert('Seleccione productos'); return; }
+
+            const v = vehiculos.find(x => x.id === id);
+            const nuevos = [...(v.consumos || [])];
+            checks.forEach(chk => {
+                const p = productos.find(x => x.id === chk.value);
+                const cant = parseInt(document.querySelector(`.cantidadProducto[data-id="${chk.value}"]`).value) || 1;
+                nuevos.push({ nombre: p.nombre, precio: Number(p.precio), cantidad: cant });
+            });
+
+            db.ref('vehiculos/' + id + '/consumos').set(nuevos);
+            alert('✅ Consumo registrado');
+            checks.forEach(c => c.checked = false);
+        }
+
+        function renderProductos() {
+            const l = document.getElementById('listaProductos');
+            if (productos.length === 0) {
+                l.innerHTML = '<p class="text-gray-400 text-center py-4">Cargando...</p>';
+                return;
+            }
+            l.innerHTML = productos.map(p => `
+                <div class="flex justify-between bg-gray-50 p-3 rounded">
+                    <div>
+                        <p class="font-bold">${p.nombre}</p>
+                        <p class="text-sm text-gray-600">$${Number(p.precio).toFixed(2)} | Stock: ${p.stock}</p>
+                    </div>
+                    <div class="space-x-2">
+                        <button onclick="editarProducto('${p.id}')" class="bg-yellow-500 text-white px-2 py-1 rounded text-sm"><i class="fas fa-edit"></i></button>
+                        <button onclick="eliminarProducto('${p.id}')" class="bg-red-500 text-white px-2 py-1 rounded text-sm"><i class="fas fa-trash"></i></button>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function editarProducto(id) {
+            const p = productos.find(x => x.id === id);
+            document.getElementById('productoModalTitulo').innerText = 'Editar Producto';
+            document.getElementById('inputNombreProducto').value = p.nombre;
+            document.getElementById('inputPrecioProducto').value = p.precio;
+            document.getElementById('inputStockProducto').value = p.stock;
+            document.getElementById('inputEditarProductoId').value = id;
+            openModal('productoModal');
+        }
+
+        function guardarProducto() {
+            const nombre = document.getElementById('inputNombreProducto').value.trim();
+            const precio = parseFloat(document.getElementById('inputPrecioProducto').value);
+            const stock = parseInt(document.getElementById('inputStockProducto').value);
+            const id = document.getElementById('inputEditarProductoId').value;
+
+            if (!nombre || isNaN(precio)) { alert('Complete los campos'); return; }
+
+            if (id) {
+                db.ref('productos/' + id).update({ nombre, precio, stock });
+            } else {
+                db.ref('productos').push({ nombre, precio, stock });
+            }
+            closeModal('productoModal');
+            document.getElementById('inputNombreProducto').value = '';
+            document.getElementById('inputPrecioProducto').value = '';
+            document.getElementById('inputStockProducto').value = '';
+            document.getElementById('inputEditarProductoId').value = '';
+        }
+
+        function eliminarProducto(id) {
+            if (confirm('¿Eliminar?')) db.ref('productos/' + id).remove();
+        }
+
+        function renderStats() {
+            let totalConsumos = 0;
+            vehiculos.forEach(v => totalConsumos += (v.consumos || []).reduce((s, c) => s + c.precio * c.cantidad, 0));
+            document.getElementById('statVehicles').innerText = vehiculos.length;
+            document.getElementById('statIncome').innerText = '$' + Number(ingresosHoy).toFixed(2);
+            document.getElementById('statConsumos').innerText = '$' + totalConsumos.toFixed(2);
+            document.getElementById('statTotal').innerText = '$' + (Number(ingresosHoy) + totalConsumos).toFixed(2);
+        }
+
+        function renderReporte() {
+            let totalConsumos = 0;
+            vehiculos.forEach(v => totalConsumos += (v.consumos || []).reduce((s, c) => s + c.precio * c.cantidad, 0));
+            const hoy = new Date().toLocaleDateString();
+            const salidasHoy = historialSalidas.filter(h => h.fecha === hoy).length;
+            const totalHistorial = historialSalidas.reduce((s, h) => s + h.total, 0);
+
+            document.getElementById('reporteContenido').innerHTML = `
+                <div class="grid grid-cols-2 gap-4 mb-4">
+                    <div class="bg-white p-3 rounded shadow"><p class="text-sm text-gray-600">Vehículos activos</p><p class="text-2xl font-bold text-blue-600">${vehiculos.length}</p></div>
+                    <div class="bg-white p-3 rounded shadow"><p class="text-sm text-gray-600">Retirados hoy</p><p class="text-2xl font-bold text-green-600">${salidasHoy}</p></div>
+                    <div class="bg-white p-3 rounded shadow"><p class="text-sm text-gray-600">Ingresos por salidas</p><p class="text-2xl font-bold text-green-600">$${totalHistorial.toFixed(2)}</p></div>
+                    <div class="bg-white p-3 rounded shadow"><p class="text-sm text-gray-600">Ingresos del día</p><p class="text-2xl font-bold text-green-600">$${Number(ingresosHoy).toFixed(2)}</p></div>
+                </div>
+                <p class="font-bold text-lg border-t pt-2">Total: $${(Number(ingresosHoy) + totalConsumos + totalHistorial).toFixed(2)}</p>
+            `;
+        }
+
+        function reiniciarEstadisticas() {
+            if (confirm('¿Reiniciar estadísticas?')) {
+                db.ref('ingresosHoy').set(0);
+                alert('✅ Reiniciado');
+            }
+        }
+
+        function descargarReporteExcel() {
+            const wb = XLSX.utils.book_new();
+            const fecha = new Date().toLocaleDateString().replace(/\//g, '-');
+
+            const activos = vehiculos.map(v => ({
+                Placa: v.placa, Tipo: v.tipo, Ingreso: new Date(v.entrada).toLocaleString(),
+                Horas: calcularHorasParqueo(v.entrada, new Date()),
+                Total: (calcularHorasParqueo(v.entrada, new Date()) * tarifaHora + (v.consumos || []).reduce((s, c) => s + c.precio * c.cantidad, 0)).toFixed(2)
+            }));
+            XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(activos), 'Activos');
+
+            const historial = historialSalidas.map(h => ({
+                Placa: h.placa, Ingreso: new Date(h.entrada).toLocaleString(),
+                Salida: new Date(h.salida).toLocaleString(), Total: h.total.toFixed(2)
+            }));
+            XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(historial), 'Historial');
+
+            XLSX.writeFile(wb, `Reporte_Garage_${fecha}.xlsx`);
+        }
+
+        function actualizarConfigImpresoraUI() {
+            document.getElementById('printerStatus').innerText = impresoraConfig.status;
+            document.getElementById('printerStatus').className = impresoraConfig.status === 'Conectada' ? 'font-bold text-green-500' : 'font-bold text-red-500';
+            document.getElementById('printerMac').innerText = impresoraConfig.mac || 'N/A';
+            document.getElementById('inputMac').value = impresoraConfig.mac || '';
+        }
+
+        function buscarImpresora() {
+            const r = document.getElementById('searchResults');
+            r.classList.remove('hidden');
+            r.innerHTML = '<p class="text-sm text-gray-500 text-center py-2"><i class="fas fa-spinner fa-spin mr-2"></i>Buscando...</p>';
+            setTimeout(() => {
+                r.innerHTML = `<div class="p-2 hover:bg-blue-50 cursor-pointer border-b" onclick="seleccionarMac('86-67-7A51-30-81')">
+                    <p class="font-bold text-sm">Impresora Térmica POS</p>
+                    <p class="text-xs text-gray-500 font-mono">MAC: 86-67-7A51-30-81</p>
+                </div>`;
+            }, 1500);
+        }
+
+        function seleccionarMac(mac) {
+            document.getElementById('inputMac').value = mac;
+        }
+
+        function guardarImpresora() {
+            const mac = document.getElementById('inputMac').value.trim();
+            if (!mac) { alert('Ingrese MAC'); return; }
+            db.ref('impresoraConfig').set({ mac, status: 'Conectada' });
+            alert('✅ Impresora vinculada');
+            closeModal('configModal');
+        }
+    </script>
+</body>
+</html>
